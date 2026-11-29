@@ -1,0 +1,16 @@
+{
+  "name": "webmcp-doctor",
+  "version": "0.1.0",
+  "description": "Find stale and invalid WebMCP code (document.modelContext): removed APIs such as navigator.modelContext, provideContext and unregisterTool, invalid tool names, missing consequentialHint, with a fix and a source for every finding. Zero dependencies.",
+  "keywords": ["webmcp", "web-mcp", "modelcontext", "navigator-modelcontext", "document-modelcontext", "registertool", "linter", "codemod", "migration", "chrome", "ai-agents", "agentic-web", "mcp", "cli"],
+  "license": "MIT",
+  "author": "NHTanvir",
+  "homepage": "https://github.com/NHTanvir/webmcp-doctor#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/NHTanvir/webmcp-doctor.git" },
+  "bugs": { "url": "https://github.com/NHTanvir/webmcp-doctor/issues" },
+  "type": "module",
+  "bin": { "webmcp-doctor": "bin/webmcp-doctor.mjs" },
+  "files": ["bin", "examples", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/", "demo": "node bin/webmcp-doctor.mjs demo" }
+}
