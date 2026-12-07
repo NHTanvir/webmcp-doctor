@@ -14,6 +14,22 @@ const ANNOTATIONS = ["readOnlyHint", "untrustedContentHint", "consequentialHint"
 const CONSEQUENTIAL = /(^|[_.-])(delete|remove|destroy|pay|purchase|buy|order|checkout|send|transfer|book|cancel|submit|publish|refund|withdraw)/i;
 const READONLY = /^(get|list|search|find|read|fetch|show|view|lookup|query)([_.-]|[A-Z]|$)/;
 
+const REGEX_PRE_KEYWORDS = new Set(["return", "throw", "case", "delete", "void", "typeof", "await", "yield", "in", "instanceof", "new", "else", "do", "of"]);
+
+function startsRegex(out, idx) {
+  let j = idx - 1;
+  while (j >= 0 && /\s/.test(out[j])) j--;
+  if (j < 0) return true;
+  const prev = out[j];
+  if ("([{,;:=!?&|^~+-%<>*/".includes(prev)) return !(prev === "/" && out[j - 1] === "*");
+  if (/[A-Za-z0-9_$]/.test(prev)) {
+    let k = j;
+    while (k >= 0 && /[A-Za-z0-9_$]/.test(out[k])) k--;
+    return REGEX_PRE_KEYWORDS.has(out.slice(k + 1, j + 1));
+  }
+  return false;
+}
+
 /** Blank out comments (keeping offsets and newlines) so commented-out code is not reported. */
 export function maskComments(src) {
   let out = "", i = 0, q = null;
@@ -28,6 +44,18 @@ export function maskComments(src) {
     if (c === '"' || c === "'" || c === "`") { q = c; out += c; i++; continue; }
     if (c === "/" && d === "/" && src[i - 1] !== ":") { while (i < src.length && src[i] !== "\n") { out += " "; i++; } continue; }
     if (c === "/" && d === "*") { const e = src.indexOf("*/", i + 2); const end = e < 0 ? src.length : e + 2; out += src.slice(i, end).replace(/[^\n]/g, " "); i = end; continue; }
+    if (c === "/" && startsRegex(out, i)) {
+      out += "/"; i++;
+      let inClass = false;
+      while (i < src.length && src[i] !== "\n" && src[i] !== "\r") {
+        if (src[i] === "\\") { out += src[i] + (src[i + 1] ?? ""); i += 2; continue; }
+        if (src[i] === "[" && !inClass) inClass = true;
+        else if (src[i] === "]" && inClass) inClass = false;
+        else if (src[i] === "/" && !inClass) { out += "/"; i++; break; }
+        out += src[i]; i++;
+      }
+      continue;
+    }
     if (src.startsWith("<!--", i)) { const e = src.indexOf("-->", i + 4); const end = e < 0 ? src.length : e + 3; out += src.slice(i, end).replace(/[^\n]/g, " "); i = end; continue; }
     out += c; i++;
   }
@@ -142,7 +170,12 @@ export function scanText(text, file = "input.js") {
   });
 
   const first = /\b(?:document|navigator)\s*\.\s*modelContext\s*\.\s*registerTool\s*\(/.exec(src);
-  const guarded = /["']modelContext["']\s+in\s+(?:document|navigator)|(?:document|navigator)\s*\.\s*modelContext\s*(?:\?\.|&&|\)|[!=]==?)|typeof\s+(?:document|navigator)\s*\.\s*modelContext|!\s*(?:document|navigator)\s*\.\s*modelContext\b|webmcp-polyfill|@mcp-b\//.test(src);
+  const aliasGuarded = [...src.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:document|navigator)\s*\.\s*modelContext\b/g)]
+    .some((m) => {
+      const id = m[1].replace(/\$/g, "\\$");
+      return new RegExp(`!\\s*${id}\\b|\\b${id}\\s*(?:\\?\\.|\\?(?!\\.)|\\|\\||&&|\\)|[!=]==?)`).test(src);
+    });
+  const guarded = /["']modelContext["']\s+in\s+(?:document|navigator)|(?:document|navigator)\s*\.\s*modelContext\s*(?:\?\.|\?(?!\.)|\|\||&&|\)|[!=]==?)|typeof\s+(?:document|navigator)\s*\.\s*modelContext|!\s*(?:document|navigator)\s*\.\s*modelContext\b|webmcp-polyfill|@mcp-b\//.test(src) || aliasGuarded;
   if (first && !guarded) add("no-feature-detection", first.index);
 
   let declarative = false;
