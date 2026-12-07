@@ -32,3 +32,16 @@ test("version-gated features are reported as notes", () => {
   assert.equal(r.findings.filter((f) => f.rule === "needs-chrome").length, 2);
   assert.equal(r.findings.filter((f) => f.level !== "note").length, 0, JSON.stringify(r.findings));
 });
+test("regex literals containing /* or [/*] do not mask subsequent WebMCP code", () => {
+  const src = "const re = /foo/*bar/i;\nconst cc = /[/*]/;\nnavigator.modelContext.registerTool({ name: 'BAD NAME', description: '' });";
+  const r = scanText(src);
+  assert.ok(rules(r).has("stale-navigator"));
+  assert.ok(rules(r).has("invalid-name"));
+  assert.ok(rules(r).has("empty-description"));
+});
+test("ternary and aliased modelContext checks count as feature detection", () => {
+  const ternary = "document.modelContext ? document.modelContext.registerTool({ name: 'get_x', description: 'Gets x.', inputSchema: {}, annotations: { readOnlyHint: true }, execute() {} }) : null;";
+  assert.ok(!rules(scanText(ternary)).has("no-feature-detection"));
+  const aliased = "const mc = document.modelContext;\nif (!mc) throw new Error('missing');\ndocument.modelContext.registerTool({ name: 'get_x', description: 'Gets x.', inputSchema: {}, annotations: { readOnlyHint: true }, execute() {} });";
+  assert.ok(!rules(scanText(aliased)).has("no-feature-detection"));
+});
